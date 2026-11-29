@@ -61,5 +61,16 @@
       ],
       "build": "java/gradlew -p java :platform:jar && (cd clojure && clojure -T:build uber)"
     }
+  },
+  "go": {
+    "path": "go/out/whereami",
+    "build": "go build -C go -o out/whereami.exe .",
+    "features": {
+      "completions": false
+    },
+    "linux": {
+      "path": "go/out/whereami",
+      "build": "go build -C go -o out/whereami ."
+    }
   }
 }
