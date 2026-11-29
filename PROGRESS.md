@@ -101,3 +101,10 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done · ➖ n/a
   pass; conformance 29/0/0. The F# interfaces needed no Tmds.DBus workaround.
   The Windows-target build still compiles on Linux (short-term cross-check
   only). All five ports now work on Linux; macOS is still open for all.
+- 2026-11-29 java (and clojure, via interop) Windows accuracy fix:
+  `WindowsPlatform` set `DesiredAccuracy` to 0, copied from the Zig original,
+  but WinRT `PositionAccuracy` is `Default = 0`, `High = 1`. Now 1 (High),
+  matching the Rust and C#/F# ports, which use generated bindings. `original/`
+  is unchanged. No test asserted the old value. Java tests pass; conformance
+  29/0/0 for java and clojure. Windows live: `--json` gave a fix with
+  accuracy 94, exit 0.
