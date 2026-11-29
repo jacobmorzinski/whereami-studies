@@ -51,6 +51,8 @@ func mapErr(err error) error {
 	var e dbus.Error
 	var ep *dbus.Error
 	switch {
+	case isSentinel(err):
+		return err // already ours (bestFix's ErrTimeout, for one)
 	case errors.Is(err, context.DeadlineExceeded), errors.Is(err, context.Canceled):
 		sentinel = model.ErrTimeout
 	case errors.As(err, &e):
@@ -74,10 +76,18 @@ func locationPath(sig *dbus.Signal, client dbus.ObjectPath) (dbus.ObjectPath, bo
 	return p, ok
 }
 
-// bestFix waits for the first fix, then keeps reading for grace (cut short
-// so it ends deadlineMargin before ctx's deadline) and returns the most
-// accurate fix seen; on a tie, the earlier one.
+// bestFix waits for the first fix, then keeps reading for grace and returns
+// the most accurate fix seen; on a tie, the earlier one. Both waits end
+// deadlineMargin before ctx's deadline, leaving time to send Stop.
 func bestFix(ctx context.Context, fixes <-chan model.Location, grace time.Duration) (model.Location, error) {
+	deadline, hasDeadline := ctx.Deadline()
+	var giveUp <-chan time.Time // nil (never fires) without a deadline
+	if hasDeadline {
+		t := time.NewTimer(time.Until(deadline.Add(-deadlineMargin)))
+		defer t.Stop()
+		giveUp = t.C
+	}
+
 	var best model.Location
 	select {
 	case f, ok := <-fixes:
@@ -85,12 +95,14 @@ func bestFix(ctx context.Context, fixes <-chan model.Location, grace time.Durati
 			return model.Location{}, model.ErrLocationUnavailable
 		}
 		best = f
+	case <-giveUp:
+		return model.Location{}, model.ErrTimeout
 	case <-ctx.Done():
 		return model.Location{}, model.ErrTimeout
 	}
 
 	end := time.Now().Add(grace)
-	if deadline, ok := ctx.Deadline(); ok && deadline.Add(-deadlineMargin).Before(end) {
+	if hasDeadline && deadline.Add(-deadlineMargin).Before(end) {
 		end = deadline.Add(-deadlineMargin)
 	}
 	window := time.NewTimer(time.Until(end))
@@ -110,4 +122,26 @@ func bestFix(ctx context.Context, fixes <-chan model.Location, grace time.Durati
 			return best, nil
 		}
 	}
+}
+
+// queryErr is mapErr for the result of a whole request. Once ctx is over, a
+// failure that isn't a D-Bus error reply (a closed connection, a read cut
+// short) is the deadline's doing, so it's a timeout.
+func queryErr(ctx context.Context, err error) error {
+	var e dbus.Error
+	var ep *dbus.Error
+	if err != nil && ctx.Err() != nil && !errors.As(err, &e) && !errors.As(err, &ep) && !isSentinel(err) {
+		return fmt.Errorf("%w (%v)", model.ErrTimeout, err)
+	}
+	return mapErr(err)
+}
+
+// isSentinel reports whether err already is (or wraps) a model error.
+func isSentinel(err error) bool {
+	for _, s := range []error{model.ErrPermissionDenied, model.ErrLocationUnavailable, model.ErrTimeout, model.ErrPlatformUnsupported} {
+		if errors.Is(err, s) {
+			return true
+		}
+	}
+	return false
 }

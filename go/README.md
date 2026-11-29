@@ -272,9 +272,19 @@ godbus has no generated proxies. A call is
 for the reply. As on Windows, the calls stay visible.
 
 Every call takes the request's `ctx`, so the 10-second deadline reaches each
-step directly. That's why this backend doesn't use `Bounded`. The one
-exception is `Stop`: it gets a fresh 500 ms context, because by the time it
-runs the request's context may already be over.
+step directly. That's why this backend doesn't use `Bounded`. There are two
+exceptions:
+
+- **Connecting** takes no context, so `connect` runs it in a goroutine and
+  `select`s on `ctx.Done()`, the same shape as `Bounded`. godbus does offer
+  `dbus.WithContext(ctx)` for this, but that closes the connection as soon
+  as `ctx` ends, and then `Stop` could never be sent.
+- **`Stop`** gets a fresh 500 ms context, because by the time it runs the
+  request's context may already be over. `bestFix` gives up 50 ms before the
+  deadline, so there's time for it.
+
+Once the deadline has passed, `queryErr` reports a failure that isn't a
+D-Bus error reply (a read cut short, say) as a timeout.
 
 ## What macOS will need
 

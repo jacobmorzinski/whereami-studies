@@ -9,7 +9,8 @@
 //
 // Unlike the Windows backend, this one doesn't need Bounded: godbus takes a
 // context.Context on every call and delivers signals on a Go channel, so
-// the request's deadline reaches every step directly.
+// the request's deadline reaches every step directly. Only connecting takes
+// no context (see connect).
 
 package platform
 
@@ -32,13 +33,39 @@ func native() Platform { return linuxPlatform{} }
 
 func (linuxPlatform) GetLocation(ctx context.Context) (model.Location, error) {
 	loc, err := query(ctx)
-	return loc, mapErr(err)
+	return loc, queryErr(ctx, err)
+}
+
+// connect opens a private system-bus connection (dbus.SystemBus() would be a
+// process-wide shared one). Connecting takes no context, so it runs in a
+// goroutine and we stop waiting when ctx is done; a connection that arrives
+// after that is closed. (dbus.WithContext would bound it too, but it closes
+// the connection the moment ctx ends, so Stop could never be sent.)
+func connect(ctx context.Context) (*dbus.Conn, error) {
+	type result struct {
+		conn *dbus.Conn
+		err  error
+	}
+	done := make(chan result, 1)
+	go func() {
+		conn, err := dbus.ConnectSystemBus()
+		done <- result{conn, err}
+	}()
+	select {
+	case r := <-done:
+		return r.conn, r.err
+	case <-ctx.Done():
+		go func() {
+			if r := <-done; r.conn != nil {
+				r.conn.Close()
+			}
+		}()
+		return nil, ctx.Err()
+	}
 }
 
 func query(ctx context.Context) (model.Location, error) {
-	// A private connection, closed when we're done (dbus.SystemBus() would
-	// be a process-wide shared one).
-	conn, err := dbus.ConnectSystemBus(dbus.WithContext(ctx))
+	conn, err := connect(ctx)
 	if err != nil {
 		return model.Location{}, err
 	}

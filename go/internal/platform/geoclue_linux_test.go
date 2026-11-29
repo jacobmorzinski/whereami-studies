@@ -150,10 +150,14 @@ func TestBestFixClampsGraceToDeadline(t *testing.T) {
 	}
 }
 
+// Cancelled with no deadline: the ctx.Done() way out.
 func TestBestFixTimeoutWithoutFix(t *testing.T) {
 	ch := make(chan model.Location)
+	ctx, cancel := context.WithCancel(context.Background())
+	time.AfterFunc(50*time.Millisecond, cancel)
+	t.Cleanup(cancel)
 	start := time.Now()
-	_, err := bestFix(ctxFor(t, 50*time.Millisecond), ch, 250*time.Millisecond)
+	_, err := bestFix(ctx, ch, 250*time.Millisecond)
 	elapsed := time.Since(start)
 	if !errors.Is(err, model.ErrTimeout) {
 		t.Errorf("got %v, want ErrTimeout", err)
@@ -173,5 +177,47 @@ func TestBestFixClosedWithoutFix(t *testing.T) {
 	}
 	if elapsed := time.Since(start); elapsed >= 50*time.Millisecond {
 		t.Errorf("waited %v", elapsed)
+	}
+}
+
+func TestMapErrKeepsSentinels(t *testing.T) {
+	for _, s := range []error{model.ErrTimeout, model.ErrPermissionDenied, model.ErrLocationUnavailable} {
+		if got := mapErr(s); !errors.Is(got, s) {
+			t.Errorf("mapErr(%v) = %v", s, got)
+		}
+	}
+}
+
+func TestQueryErrAfterDeadlineIsTimeout(t *testing.T) {
+	expired, cancel := context.WithCancel(context.Background())
+	cancel()
+	closed := errors.New("read unix @->/run/dbus/system_bus_socket: use of closed network connection")
+	if got := queryErr(expired, closed); !errors.Is(got, model.ErrTimeout) {
+		t.Errorf("expired ctx: got %v, want ErrTimeout", got)
+	}
+	if got := queryErr(context.Background(), closed); !errors.Is(got, model.ErrLocationUnavailable) {
+		t.Errorf("live ctx: got %v, want ErrLocationUnavailable", got)
+	}
+	denied := dbus.Error{Name: "org.freedesktop.DBus.Error.AccessDenied"}
+	if got := queryErr(expired, denied); !errors.Is(got, model.ErrPermissionDenied) {
+		t.Errorf("expired ctx, AccessDenied: got %v", got)
+	}
+	if got := queryErr(expired, nil); got != nil {
+		t.Errorf("nil: got %v", got)
+	}
+}
+
+// With no fix, bestFix gives up deadlineMargin before the deadline, leaving
+// time for Stop.
+func TestBestFixNoFixLeavesMarginForStop(t *testing.T) {
+	ch := make(chan model.Location)
+	start := time.Now()
+	_, err := bestFix(ctxFor(t, 150*time.Millisecond), ch, 250*time.Millisecond)
+	elapsed := time.Since(start)
+	if !errors.Is(err, model.ErrTimeout) {
+		t.Errorf("got %v, want ErrTimeout", err)
+	}
+	if elapsed < 90*time.Millisecond || elapsed >= 130*time.Millisecond {
+		t.Errorf("elapsed %v, want about 100ms", elapsed)
 	}
 }
