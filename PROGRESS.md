@@ -7,7 +7,7 @@
 | java | ✅ | ✅ | ✅ | ✅ | ⬜ | ✅ |
 | fsharp | ✅ | ✅ | ✅ | ✅ | ⬜ | ✅ |
 | clojure | ✅ | ✅ | ✅ | ✅ | ⬜ | ✅ |
-| go | ✅ | ✅ | 🟨 | ⬜ | ⬜ | ✅ |
+| go | ✅ | ✅ | ✅ | ⬜ | ⬜ | ✅ |
 
 Legend: ⬜ not started · 🟨 in progress · ✅ done · ➖ n/a
 
@@ -105,7 +105,8 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done · ➖ n/a
 - 2026-11-29 go, Windows live (by-hand COM via golang.org/x/sys/windows):
   with location allowed, human and `--json` output both correct (same
   position as the Rust port), exit 0, nothing on stderr, about 0.3 s.
-  Permission-denied check (*Let desktop apps access your location* off) still
-  to do by hand. Conformance 29/0/0; `go test ./...` passes. The port sets
+  With *Let desktop apps access your location* off: `{"error":"permission_denied"}`
+  + `Error: location permission denied.`, exit 1, about 0.9 s (checked by
+  hand). Conformance 29/0/0; `go test ./...` passes. The port sets
   `DesiredAccuracy` to `High` (1); the Zig original and the Java port pass 0,
   which is `Default`.
