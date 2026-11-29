@@ -7,6 +7,7 @@
 | java | ✅ | ✅ | ✅ | ✅ | ⬜ | ✅ |
 | fsharp | ✅ | ✅ | ✅ | ✅ | ⬜ | ✅ |
 | clojure | ✅ | ✅ | ✅ | ✅ | ⬜ | ✅ |
+| go | ✅ | ✅ | ✅ | ⬜ | ⬜ | ✅ |
 
 Legend: ⬜ not started · 🟨 in progress · ✅ done · ➖ n/a
 
@@ -108,3 +109,11 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done · ➖ n/a
   is unchanged. No test asserted the old value. Java tests pass; conformance
   29/0/0 for java and clojure. Windows live: `--json` gave a fix with
   accuracy 94, exit 0.
+- 2026-11-29 go, Windows live (by-hand COM via golang.org/x/sys/windows):
+  with location allowed, human and `--json` output both correct (same
+  position as the Rust port), exit 0, nothing on stderr, about 0.3 s.
+  With *Let desktop apps access your location* off: `{"error":"permission_denied"}`
+  + `Error: location permission denied.`, exit 1, about 0.9 s (checked by
+  hand). Conformance 29/0/0; `go test ./...` passes. The port sets
+  `DesiredAccuracy` to `High` (1); the Zig original passes 0, which is
+  `Default` (the Java port did too, until the fix above).

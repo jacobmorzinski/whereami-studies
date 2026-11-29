@@ -1,8 +1,8 @@
 // Windows backend: Windows.Devices.Geolocation.Geolocator, called by hand
 // through the helpers in com_windows.go. It follows the Java port's
 // WindowsPlatform.java and original/whereami/src/platform/windows.zig step
-// by step, with one correction: both of those set DesiredAccuracy to 0,
-// which is PositionAccuracy.Default; High is 1.
+// by step, with one correction to the Zig code: it sets DesiredAccuracy to
+// 0, which is PositionAccuracy.Default; High is 1.
 //
 // The _windows suffix in the file name is the build constraint: this file is
 // compiled only when GOOS=windows. (A file named just windows.go would be
