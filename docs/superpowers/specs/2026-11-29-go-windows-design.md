@@ -91,7 +91,8 @@ go/
     app/                  Run(req, platform, timeout): the logic, OS-free
     platform/
       platform.go         Platform interface, Native() constructor declaration point, version string
-      windows.go          Windows backend (filename suffix ⇒ built only on Windows)
+      native_windows.go   Windows backend (the _windows suffix ⇒ built only on Windows;
+                          a bare windows.go would build everywhere)
       unsupported.go      //go:build !windows — location and geocode unsupported
   README.md               with Anatomy
 ```
@@ -101,15 +102,15 @@ application (not a library).
 
 ### Per-OS selection
 
-Go's build constraints. `windows.go` is compiled only on Windows by its
+Go's build constraints. `native_windows.go` is compiled only on Windows by its
 filename suffix alone. `unsupported.go` carries `//go:build !windows`. Each
 file defines the same unexported constructor (for example `func native()
 Platform`) and the OS name for the version string (`whereami 0.4.0 (windows)`).
-Adding Linux later = add `linux.go` and change the tag to
-`//go:build !windows && !linux`; macOS likewise with `darwin.go`.
+Adding Linux later = add `native_linux.go` and change the tag to
+`//go:build !windows && !linux`; macOS likewise with `native_darwin.go`.
 
 Windows-only dependencies (`golang.org/x/sys/windows`) are imported only from
-`windows.go`, so other OSes never compile them (they still appear in `go.mod`;
+`native_windows.go` and `com_windows.go`, so other OSes never compile them (they still appear in `go.mod`;
 that's normal Go).
 
 ### Platform interface
@@ -207,7 +208,7 @@ Human output exactly as the spec (`%.4f`, `%.0f`).
 
 - `go test ./...` on any OS: `cli` (argument cases, coordinate syntax table),
   `app` (with a fake `Platform`), output formatting.
-- `windows.go`: unit test of the HRESULT mapping (file `windows_test.go`, Windows only).
+- `com_windows.go`: unit tests of the HRESULT mapping and async polling (file `com_windows_test.go`, Windows only).
 - Conformance via `pwsh conformance/run.ps1 -Port go`.
 
 ### Build and conformance entry

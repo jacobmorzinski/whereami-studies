@@ -7,6 +7,7 @@
 | java | ✅ | ✅ | ✅ | ✅ | ⬜ | ✅ |
 | fsharp | ✅ | ✅ | ✅ | ✅ | ⬜ | ✅ |
 | clojure | ✅ | ✅ | ✅ | ✅ | ⬜ | ✅ |
+| go | ✅ | ✅ | 🟨 | ⬜ | ⬜ | ✅ |
 
 Legend: ⬜ not started · 🟨 in progress · ✅ done · ➖ n/a
 
@@ -101,3 +102,10 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done · ➖ n/a
   pass; conformance 29/0/0. The F# interfaces needed no Tmds.DBus workaround.
   The Windows-target build still compiles on Linux (short-term cross-check
   only). All five ports now work on Linux; macOS is still open for all.
+- 2026-11-29 go, Windows live (by-hand COM via golang.org/x/sys/windows):
+  with location allowed, human and `--json` output both correct (same
+  position as the Rust port), exit 0, nothing on stderr, about 0.3 s.
+  Permission-denied check (*Let desktop apps access your location* off) still
+  to do by hand. Conformance 29/0/0; `go test ./...` passes. The port sets
+  `DesiredAccuracy` to `High` (1); the Zig original and the Java port pass 0,
+  which is `Default`.
