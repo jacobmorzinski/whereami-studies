@@ -227,7 +227,6 @@ One correction compared with the Zig original: it passes 0 for
 `DesiredAccuracy`, which is `PositionAccuracy.Default`. `High` is 1. (The
 Java port had copied the 0 and now passes 1 too.)
 
-
 ### 10. [`internal/platform/geoclue_linux.go`](internal/platform/geoclue_linux.go): the parts without a bus
 
 GeoClue2's service, path and interface names, plus three small functions
@@ -240,7 +239,7 @@ tests with no D-Bus at all:
   `dbus.Error` even when it's wrapped.
 - `locationPath` decides whether a signal is ours. godbus sends **every**
   signal the connection receives to the one channel you give it (including
-  the bus's own `NameAcquired`), so we check the sender's object path, the
+  the bus's own `NameAcquired`), so we check the signal's object path, the
   signal name, and that the second argument is an object path. That's a
   *type assertion*, `sig.Body[1].(dbus.ObjectPath)`, with the `, ok` form
   that reports a mismatch instead of panicking.

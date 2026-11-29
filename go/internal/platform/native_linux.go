@@ -105,7 +105,7 @@ func query(ctx context.Context) (model.Location, error) {
 		// Best effort, with its own short limit: ctx may already be over.
 		stopCtx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
 		defer cancel()
-		obj.CallWithContext(stopCtx, clientIface+".Stop", 0)
+		_ = obj.CallWithContext(stopCtx, clientIface+".Stop", 0).Err
 	}()
 
 	// Turn our LocationUpdated signals into fixes. done ends the goroutine
