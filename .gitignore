@@ -13,3 +13,4 @@ clojure/.clj-kondo/.cache/
 clojure/.nrepl-port
 .clj-kondo/
 .lsp/
+go/out/
