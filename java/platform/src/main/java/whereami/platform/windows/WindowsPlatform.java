@@ -52,7 +52,9 @@ public final class WindowsPlatform implements Platform {
     private static final int GEOCOORDINATE_GET_ACCURACY = 9;
 
     private static final int ACCESS_STATUS_ALLOWED = 1;
-    private static final int POSITION_ACCURACY_HIGH = 0;
+    // Windows.Devices.Geolocation.PositionAccuracy: Default = 0, High = 1.
+    // (The Zig original passes 0, i.e. Default, though its comment says High.)
+    private static final int POSITION_ACCURACY_HIGH = 1;
     private static final int ASYNC_COMPLETED = 1;
     private static final int ASYNC_CANCELED = 2;
     private static final int ASYNC_ERROR = 3;
