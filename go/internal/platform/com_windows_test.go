@@ -1,3 +1,5 @@
+//go:build amd64 || arm64
+
 package platform
 
 import (
@@ -117,5 +119,16 @@ func TestAwaitAsyncDeadline(t *testing.T) {
 	}
 	if !f.canceled {
 		t.Error("Cancel was not called")
+	}
+}
+
+// Access revoked while the request is running: the operation fails and the
+// real HRESULT (E_ACCESSDENIED) is in IAsyncInfo.ErrorCode.
+func TestAwaitAsyncAccessDeniedMapped(t *testing.T) {
+	f := newFake(asyncStarted, asyncError)
+	f.errorCode = -2147024891 // E_ACCESSDENIED
+	err := awaitAsync(context.Background(), &f.comObj)
+	if !errors.Is(mapHRESULT(err), model.ErrPermissionDenied) {
+		t.Errorf("got %v", err)
 	}
 }
