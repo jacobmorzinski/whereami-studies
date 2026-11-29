@@ -7,7 +7,7 @@
 | java | ✅ | ✅ | ✅ | ✅ | ⬜ | ✅ |
 | fsharp | ✅ | ✅ | ✅ | ✅ | ⬜ | ✅ |
 | clojure | ✅ | ✅ | ✅ | ✅ | ⬜ | ✅ |
-| go | ✅ | ✅ | ✅ | ⬜ | ⬜ | ✅ |
+| go | ✅ | ✅ | ✅ | ✅ | ⬜ | ✅ |
 
 Legend: ⬜ not started · 🟨 in progress · ✅ done · ➖ n/a
 
@@ -117,3 +117,16 @@ Legend: ⬜ not started · 🟨 in progress · ✅ done · ➖ n/a
   hand). Conformance 29/0/0; `go test ./...` passes. The port sets
   `DesiredAccuracy` to `High` (1); the Zig original passes 0, which is
   `Default` (the Java port did too, until the fix above).
+- 2026-11-29 go, Linux live (Ubuntu 26.04 GNOME, GeoClue 2.7.2, godbus/dbus
+  v5.2.2; no static source this time, `/etc/geolocation` absent): location on
+  gives `Location: 42.2793, -71.4162` / `Accuracy: 25000m`, exit 0, about
+  0.27 s (0.64 s cold); `--json` gives
+  `{"latitude":42.2793,"longitude":-71.4162,"accuracy":25000,"address":null}`,
+  stderr empty. The C# and F# Linux builds return the same fix. With the
+  desktop file removed it still located, exit 0, no GNOME prompt. With no
+  system bus (`DBUS_SYSTEM_BUS_ADDRESS=unix:path=/nonexistent`):
+  `location_unavailable`, exit 1, about 3 ms, spec stderr only. The
+  location-off (`permission_denied`) check was skipped; the mapping is unit
+  tested. `go test ./...` passes; conformance 29/0/0. No `Bounded` on Linux:
+  godbus takes the request's context on every call. All six ports now work on
+  Linux.

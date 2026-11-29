@@ -7,7 +7,7 @@ by [`spec/behavior.md`](../spec/behavior.md).
 | | |
 |---|---|
 | Windows | ✅ `Windows.Devices.Geolocation`, called **by hand** through COM vtables with [`golang.org/x/sys/windows`](https://pkg.go.dev/golang.org/x/sys/windows) |
-| Linux | stub (planned: GeoClue2 over D-Bus via [`godbus/dbus`](https://github.com/godbus/dbus)) |
+| Linux | ✅ GeoClue2 over the system D-Bus via [`godbus/dbus`](https://github.com/godbus/dbus) |
 | macOS | stub (planned: CoreLocation) |
 
 ## Build, run, test
@@ -21,9 +21,22 @@ go test -C go ./...
 pwsh conformance/run.ps1 -Port go
 ```
 
-On Linux the same commands build a binary (`-o out/whereami`) that passes the
-mock and usage cases (`bash conformance/run.sh --port go`); location reports
-`platform_unsupported` until the Linux backend lands.
+Linux, from the repo root:
+
+```bash
+go build -C go -o out/whereami .
+go/out/whereami --json
+go test -C go ./...
+bash conformance/run.sh --port go
+```
+
+Live location on Linux needs GeoClue2 running and location services on
+(GNOME: *Settings → Privacy → Location*). As the original does, install the
+desktop file that matches the `DesktopId` we send:
+
+```bash
+cp assets/whereami.desktop ~/.local/share/applications/
+```
 
 Live location on Windows needs *Settings → Privacy & security → Location*
 with *Location services* and *Let desktop apps access your location* on.
@@ -43,6 +56,9 @@ anyone else), the language version (`go 1.25`) and the dependencies, which
 - [`golang.org/x/sys`](https://pkg.go.dev/golang.org/x/sys): the Go team's
   low-level OS package (the `x/` repos are official but outside the standard
   library).
+- [`github.com/godbus/dbus/v5`](https://github.com/godbus/dbus): a pure-Go
+  D-Bus client, for the Linux backend. The `/v5` is part of the import path:
+  from version 2 on, a Go module puts its major version in its path.
 
 There is no build script. `go build` finds the packages by following imports
 from `main.go`. Packages under [`internal/`](internal) can only be imported
@@ -137,16 +153,19 @@ expression over OS and architecture names. This port uses both:
   OS. Both also say `//go:build amd64 || arm64`, because the hand-written
   calls pass 64-bit values in one register, which isn't true on 32-bit
   Windows.
+- [`native_linux.go`](internal/platform/native_linux.go) and
+  [`geoclue_linux.go`](internal/platform/geoclue_linux.go): Linux only, by
+  name. They're the only files that import godbus, so no other OS builds it.
 - [`native_other.go`](internal/platform/native_other.go): starts with
-  `//go:build !windows || !(amd64 || arm64)`, so it picks the stand-in
-  everywhere else, 32-bit Windows included.
+  `//go:build !linux && (!windows || !(amd64 || arm64))`, so it picks the
+  stand-in everywhere else (macOS, for now), 32-bit Windows included.
 - [`unsupported.go`](internal/platform/unsupported.go): the stand-in itself.
   It has no constraint, so tests on any OS can use it.
 
-`native_windows.go` and `native_other.go` define the same unexported
-`native()` function and `osName`, and exactly one of them is compiled.
-Adding Linux means adding `native_linux.go` and excluding Linux in
-`native_other.go`'s line. Nothing else changes.
+`native_windows.go`, `native_linux.go` and `native_other.go` define the same
+unexported `native()` function and `osName`, and exactly one of them is
+compiled. Adding macOS will mean adding `native_darwin.go` and excluding
+darwin in `native_other.go`'s line. Nothing else changes.
 
 `Bounded(ctx, query)` is the timeout, in the usual Go shape: run the blocking
 call in a goroutine, have it send its result on a channel, and `select` on
@@ -208,11 +227,67 @@ One correction compared with the Zig original: it passes 0 for
 `DesiredAccuracy`, which is `PositionAccuracy.Default`. `High` is 1. (The
 Java port had copied the 0 and now passes 1 too.)
 
-## What Linux and macOS will need
 
-- **Linux**: `native_linux.go` with [`godbus/dbus`](https://github.com/godbus/dbus)
-  talking to GeoClue2 on the system bus, following the
-  [Linux fix selection](../spec/behavior.md) rule (250 ms best-fix window).
-- **macOS**: `native_darwin.go` calling CoreLocation through the
-  Objective-C runtime (cgo, or a pure-Go library such as `purego`), with a
-  run loop on a locked OS thread and an `Info.plist` for permission.
+### 10. [`internal/platform/geoclue_linux.go`](internal/platform/geoclue_linux.go): the parts without a bus
+
+GeoClue2's service, path and interface names, plus three small functions
+that [`geoclue_linux_test.go`](internal/platform/geoclue_linux_test.go)
+tests with no D-Bus at all:
+
+- `mapErr` turns a godbus error into whereami's: a `dbus.Error` whose `Name`
+  contains `AccessDenied` is permission denied, an expired context is a
+  timeout, anything else is location unavailable. `errors.As` finds the
+  `dbus.Error` even when it's wrapped.
+- `locationPath` decides whether a signal is ours. godbus sends **every**
+  signal the connection receives to the one channel you give it (including
+  the bus's own `NameAcquired`), so we check the sender's object path, the
+  signal name, and that the second argument is an object path. That's a
+  *type assertion*, `sig.Body[1].(dbus.ObjectPath)`, with the `, ok` form
+  that reports a mismatch instead of panicking.
+- `bestFix` is the [Linux fix selection](../spec/behavior.md) rule: wait for
+  the first fix, keep listening 250 ms (ending 50 ms before the deadline),
+  return the most accurate. It's a `for` loop around a `select` over three
+  channels: the fixes, a `time.Timer` for the window, and `ctx.Done()`.
+
+### 11. [`internal/platform/native_linux.go`](internal/platform/native_linux.go): calling GeoClue2
+
+The same conversation as the Rust port and the Zig original, on a private
+system-bus connection (`dbus.ConnectSystemBus`, closed by `defer`):
+
+1. `Manager.CreateClient` returns our client's object path.
+2. Set its `DesktopId` (`"whereami"`) and `RequestedAccuracyLevel` (8,
+   *exact*) through `org.freedesktop.DBus.Properties.Set`. The value has to
+   be wrapped in a `dbus.Variant`, and the Go type picks the D-Bus type:
+   `uint32` is `u`, which GeoClue requires. A plain `int` would be `i` and
+   would be rejected.
+3. Add a match rule for our client's `LocationUpdated` and hand godbus a
+   channel, **before** `Start`, so the first update can't be missed.
+4. `Start`. A goroutine reads the signals, reads `Latitude`, `Longitude` and
+   `Accuracy` from each new location object, and sends the fixes to
+   `bestFix`.
+5. `Stop`, deferred, on every path.
+
+godbus has no generated proxies. A call is
+`obj.CallWithContext(ctx, "interface.Method", 0, args...)`, then `.Store(&out)`
+for the reply. As on Windows, the calls stay visible.
+
+Every call takes the request's `ctx`, so the 10-second deadline reaches each
+step directly. That's why this backend doesn't use `Bounded`. There are two
+exceptions:
+
+- **Connecting** takes no context, so `connect` runs it in a goroutine and
+  `select`s on `ctx.Done()`, the same shape as `Bounded`. godbus does offer
+  `dbus.WithContext(ctx)` for this, but that closes the connection as soon
+  as `ctx` ends, and then `Stop` could never be sent.
+- **`Stop`** gets a fresh 500 ms context, because by the time it runs the
+  request's context may already be over. `bestFix` gives up 50 ms before the
+  deadline, so there's time for it.
+
+Once the deadline has passed, `queryErr` reports a failure that isn't a
+D-Bus error reply (a read cut short, say) as a timeout.
+
+## What macOS will need
+
+`native_darwin.go` calling CoreLocation through the Objective-C runtime
+(cgo, or a pure-Go library such as `purego`), with a run loop on a locked OS
+thread and an `Info.plist` for permission.
