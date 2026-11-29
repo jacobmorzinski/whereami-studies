@@ -3,6 +3,7 @@ package platform
 import (
 	"context"
 	"errors"
+	"runtime"
 	"testing"
 	"time"
 
@@ -40,5 +41,17 @@ func TestBoundedTimesOut(t *testing.T) {
 	}
 	if d := time.Since(start); d > time.Second {
 		t.Errorf("took %v", d)
+	}
+}
+
+// TestNativeUnsupportedOn32BitWindows: the hand-written COM calls pass
+// 64-bit values in one register, which only holds on amd64 and arm64, so
+// other Windows architectures get the unsupported stand-in.
+func TestNativeUnsupportedOn32BitWindows(t *testing.T) {
+	if runtime.GOOS != "windows" || runtime.GOARCH == "amd64" || runtime.GOARCH == "arm64" {
+		t.Skip("only meaningful on 32-bit Windows")
+	}
+	if _, ok := Native().(unsupported); !ok {
+		t.Errorf("Native() = %T, want the unsupported stand-in", Native())
 	}
 }

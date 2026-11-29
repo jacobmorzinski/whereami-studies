@@ -1,28 +1,14 @@
-//go:build !windows
-
-// The stand-in for every OS without a backend yet. When Linux or macOS
-// gets one, add native_linux.go / native_darwin.go and narrow the build line
-// above (for example //go:build !windows && !linux).
-
 package platform
 
 import (
 	"context"
-	"runtime"
 
 	"whereami/internal/model"
 )
 
-var osName = func() string {
-	if runtime.GOOS == "darwin" {
-		return "macos"
-	}
-	return runtime.GOOS
-}()
-
+// unsupported is the Platform for systems without a backend (see
+// native_other.go). It is built everywhere, so tests on any OS can use it.
 type unsupported struct{}
-
-func native() Platform { return unsupported{} }
 
 func (unsupported) GetLocation(context.Context) (model.Location, error) {
 	return model.Location{}, model.ErrPlatformUnsupported

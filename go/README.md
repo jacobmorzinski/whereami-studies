@@ -128,20 +128,25 @@ The `Platform` interface, `Native()`, `Version`, and `Bounded`.
 
 Go chooses per-OS code by **file name**. A file whose name ends in
 `_windows.go` (or `_linux.go`, `_darwin.go`, …) is compiled only for that
-OS. A file can also say so explicitly in a `//go:build` line. This port uses
-both:
+OS. A file can also say so in a `//go:build` line at the top, a boolean
+expression over OS and architecture names. This port uses both:
 
 - [`native_windows.go`](internal/platform/native_windows.go) and
   [`com_windows.go`](internal/platform/com_windows.go): Windows only, by name.
   The underscore matters: a file named just `windows.go` is built on every
-  OS.
-- [`unsupported.go`](internal/platform/unsupported.go): starts with
-  `//go:build !windows`, so it's the stand-in everywhere else.
+  OS. Both also say `//go:build amd64 || arm64`, because the hand-written
+  calls pass 64-bit values in one register, which isn't true on 32-bit
+  Windows.
+- [`native_other.go`](internal/platform/native_other.go): starts with
+  `//go:build !windows || !(amd64 || arm64)`, so it picks the stand-in
+  everywhere else, 32-bit Windows included.
+- [`unsupported.go`](internal/platform/unsupported.go): the stand-in itself.
+  It has no constraint, so tests on any OS can use it.
 
-Each file defines the same unexported `native()` function and `osName`
-constant, and exactly one of them is compiled. Adding Linux means adding
-`native_linux.go` and changing the stand-in's line to
-`//go:build !windows && !linux`. Nothing else changes.
+`native_windows.go` and `native_other.go` define the same unexported
+`native()` function and `osName`, and exactly one of them is compiled.
+Adding Linux means adding `native_linux.go` and excluding Linux in
+`native_other.go`'s line. Nothing else changes.
 
 `Bounded(ctx, query)` is the timeout, in the usual Go shape: run the blocking
 call in a goroutine, have it send its result on a channel, and `select` on
@@ -167,11 +172,12 @@ mirrors [`windows.zig`](../original/whereami/src/platform/windows.zig) closely.
 
 Two Go-specific details:
 
-- **`//go:uintptrescapes`** on `call`. Go's garbage collector can move
-  goroutine stacks, so a pointer turned into a `uintptr` is normally not
-  safe to keep. This directive (the same one `x/sys` puts on its own
-  `Proc.Call`) tells the compiler to put what those arguments point to on
-  the heap and keep it alive until the call returns.
+- **`//go:uintptrescapes`** on `call`. A `uintptr` is just a number: it
+  doesn't keep what it points to alive, and the runtime moves goroutine
+  stacks when they grow or shrink, so a pointer turned into a `uintptr` is
+  normally not safe to keep. This directive (the same one `x/sys` puts on
+  its own `Proc.Call`) tells the compiler to put what those arguments point
+  to on the heap and keep it alive until the call returns.
 - **`awaitAsync`** polls `IAsyncInfo.Status` every 50 ms, as Zig and Java
   do, and `select`s on `ctx.Done()` between polls. When an operation ends in
   the *Error* state, the real HRESULT is in `IAsyncInfo.ErrorCode`. That's

@@ -16,7 +16,7 @@ func main() {
 	if err != nil {
 		var ue *cli.UsageError
 		if errors.As(err, &ue) {
-			fmt.Fprintf(os.Stderr, "whereami: %s\nRun 'whereami --help' for usage.\n", ue.Msg)
+			fmt.Fprint(os.Stderr, usageMessage(ue.Msg))
 			os.Exit(2)
 		}
 		panic(err) // Parse only returns *UsageError
@@ -35,4 +35,10 @@ func main() {
 	fmt.Fprint(os.Stdout, o.Stdout)
 	fmt.Fprint(os.Stderr, o.Stderr)
 	os.Exit(o.Code)
+}
+
+// usageMessage is what a usage error prints on stderr, in the same
+// "Error: …" form as the spec's runtime errors.
+func usageMessage(msg string) string {
+	return "Error: " + msg + "\nRun 'whereami --help' for usage.\n"
 }

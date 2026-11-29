@@ -1,3 +1,5 @@
+//go:build amd64 || arm64
+
 // Calling WinRT by hand. Go has no WinRT bindings, so this file does what
 // Rust's windows crate and C#'s projection generate: load combase.dll, make
 // HSTRINGs, and call COM methods through their vtables.

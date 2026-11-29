@@ -1,3 +1,5 @@
+//go:build amd64 || arm64
+
 // Windows backend: Windows.Devices.Geolocation.Geolocator, called by hand
 // through the helpers in com_windows.go. It follows the Java port's
 // WindowsPlatform.java and original/whereami/src/platform/windows.zig step
